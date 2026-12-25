@@ -8,7 +8,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from .library import digest, usable
+from .library import cached_digest, usable
 from .rules import GCODE_TYPES, GcodeInfo, detect_printer
 
 
@@ -84,10 +84,11 @@ class Uploader:
 
     def __init__(self, library: Path, printers: dict, log=print):
         self.library, self.printers, self.log = library, printers, log
+        self.problems: dict = {}  # path -> why it was not sent
         self.markers = library / ".stlsync" / "uploaded"
 
     def marker(self, printer, path) -> Path:
-        return self.markers / printer / digest(path)
+        return self.markers / printer / cached_digest(path)
 
     def pending(self, printer) -> list:
         files = [p for p in sorted((self.library / "Models").rglob("*"))
@@ -114,27 +115,32 @@ class Uploader:
 
     def _run_one(self, printer, octo, waiting) -> str:
         problems = []
+
+        def refuse(path, why):
+            self.problems[path] = why
+            problems.append(f"{path.name} was not sent: {why}")
+
         try:
             remote = octo.root_files()
             for path in waiting:
                 other = detect_printer(GcodeInfo(path), self.printers)
                 if other and other != printer:
-                    problems.append(f"{path.name} is for the {other}, so it was not sent")
+                    refuse(path, f"it is for the {other}")
                     continue
                 there = remote.get(path.name)
-                if there and there.get("size") == path.stat().st_size and there.get("hash") in (None, digest(path)):
+                if there and there.get("size") == path.stat().st_size and there.get("hash") in (None, cached_digest(path)):
                     self._done(printer, path)
                     continue
                 if there:
-                    problems.append(f"{path.name} was not sent: OctoPrint has a different file with that name")
+                    refuse(path, "OctoPrint has a different file with that name")
                     continue
                 try:
                     octo.upload(path)
                 except Refused as e:
-                    problems.append(f"{path.name} was not sent: {e}")
+                    refuse(path, str(e))
                     continue
                 self._done(printer, path)
-                remote[path.name] = {"size": path.stat().st_size, "hash": digest(path)}
+                remote[path.name] = {"size": path.stat().st_size, "hash": cached_digest(path)}
                 self.log(f"{path.name} -> {printer}'s OctoPrint")
         except Offline as e:
             return f"{len(self.pending(printer))} waiting, OctoPrint {e}"

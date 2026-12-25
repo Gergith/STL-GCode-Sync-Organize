@@ -1,10 +1,13 @@
 # What has been tested
 
-Version 0.1.0. A tick means it worked. A dash means nobody has reported trying it.
+Version 0.2.0. A tick means it worked. A dash means nobody has reported trying it.
 
 | What | Person | Claude | Automatic |
 | --- | --- | --- | --- |
 | Sorting and pairing made-up files | – | ✓ (Linux) | ✓ |
+| The app in Chrome: setup, preview, sorting, Inbox, 3D view | – | ✓ (Linux) | – |
+| The app's background part | – | ✓ | ✓ |
+| The app in Safari, Edge or Firefox | – | – | – |
 | Recognising OrcaSlicer 2.5.4 G-code for the Vyper | – | ✓ | – |
 | Recognising MakerBot Desktop G-code | – | – | – |
 | Uploading to OctoPrint 1.11.8 | – | ✓ | – |

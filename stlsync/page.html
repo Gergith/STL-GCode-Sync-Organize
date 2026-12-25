@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STL &amp; G-code</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l6 3.5v7L8 15l-6-3.5v-7z' fill='%231d6f8a'/%3E%3Cpath d='M2 4.5L8 8l6-3.5M8 8v7' stroke='%23fff' fill='none'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #eef0f1; --card: #fff; --ink: #1b2226; --soft: #5c686f; --line: #d5dadd; --plate: #e4e8ea;
+  --act: #1d6f8a; --on-act: #fff; --good: #2c7a4b; --wait: #8a5a00; --bad: #b3321f; --shape: 90, 150, 172;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #15191b; --card: #1e2427; --ink: #e6eaec; --soft: #9aa6ac; --line: #333c41; --plate: #283034;
+  --act: #6bb8d1; --on-act: #0d1a1f; --good: #74c794; --wait: #e2b04a; --bad: #f08a78; --shape: 107, 172, 194;
+} }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main, header > div { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { background: var(--card); border-bottom: 1px solid var(--line); }
+.bar { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; padding-top: 14px !important; }
+h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 17px; margin: 0 0 4px; }
+p { margin: 0; }
+nav { display: flex; gap: 4px; margin-top: 8px; overflow-x: auto; }
+nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 10px 12px; color: var(--soft); white-space: nowrap; }
+nav button[aria-selected=true] { color: var(--ink); border-color: var(--act); font-weight: 600; }
+.count { background: var(--wait); color: var(--card); border-radius: 9px; padding: 1px 7px; font-size: 12px; font-weight: 600; margin-left: 6px; }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--act); }
+button.main { background: var(--act); border-color: var(--act); color: var(--on-act); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+button.link { border: 0; background: none; padding: 0; color: var(--act); text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+input:not([type=checkbox]), select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; min-width: 0; }
+.switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.switch input { appearance: none; width: 38px; height: 22px; border-radius: 11px; background: var(--soft); margin: 0; position: relative; cursor: pointer; }
+.switch input::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 16px; border-radius: 50%; background: var(--card); transition: left .15s; }
+.switch input:checked { background: var(--act); }
+.switch input:checked::after { left: 19px; }
+main { padding-top: 20px; padding-bottom: 60px; }
+.note { border: 1px solid var(--line); border-left: 4px solid var(--act); background: var(--card); border-radius: 6px; padding: 12px 16px; margin-bottom: 16px; display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
+.note.bad { border-left-color: var(--bad); }
+.note > span { flex: 1 1 260px; }
+.soft { color: var(--soft); }
+.table { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.row { display: grid; grid-template-columns: 88px minmax(170px, 1.1fr) repeat(var(--printers), minmax(170px, 1fr)); }
+.row + .row { border-top: 1px solid var(--line); }
+.row > div { padding: 12px 14px; min-width: 0; }
+.row > .slot { border-left: 1px solid var(--line); }
+.head { position: sticky; top: 0; background: var(--card); border-radius: 8px 8px 0 0; z-index: 1; }
+.head h2 { font-size: 15px; }
+.find { grid-column: span 2; }
+.state { font-size: 13px; color: var(--soft); display: flex; align-items: center; gap: 6px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--soft); flex: none; }
+.on .dot { background: var(--good); border-color: var(--good); }
+.bad .dot { background: var(--bad); border-color: var(--bad); }
+.pic { padding: 10px 0 10px 14px !important; }
+.pic button { width: 72px; height: 72px; padding: 0; background: var(--plate); border-color: transparent; display: grid; place-items: center; color: var(--soft); font-size: 12px; overflow: hidden; }
+.pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.file { font-size: 13px; overflow-wrap: anywhere; }
+.slot .file + .file { margin-top: 10px; }
+.tag { font-size: 12px; }
+.good { color: var(--good); } .wait { color: var(--wait); } .err { color: var(--bad); }
+.none { color: var(--soft); font-size: 13px; }
+.empty { padding: 48px 20px; text-align: center; color: var(--soft); }
+.item { display: grid; grid-template-columns: minmax(200px, 1.4fr) minmax(130px, 1fr) minmax(130px, 1fr) auto; gap: 10px 14px; align-items: end; padding: 14px; }
+.item + .item { border-top: 1px solid var(--line); }
+label.field { display: block; font-size: 13px; color: var(--soft); }
+label.field > * { display: block; margin-top: 3px; color: var(--ink); font-size: 15px; }
+form { display: grid; gap: 16px; max-width: 720px; }
+fieldset { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 16px; margin: 0; display: grid; gap: 12px; }
+legend { font-weight: 600; padding: 0 6px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.acts { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+ol.log { list-style: none; margin: 0; padding: 0; }
+.log li { display: flex; gap: 14px; padding: 9px 14px; overflow-wrap: anywhere; }
+.log li + li { border-top: 1px solid var(--line); }
+.log time { color: var(--soft); font-variant-numeric: tabular-nums; flex: none; }
+.log span { min-width: 0; }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); width: min(680px, calc(100vw - 32px)); padding: 18px; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog canvas { width: 100%; aspect-ratio: 4/3; background: var(--plate); border-radius: 6px; touch-action: none; cursor: grab; display: block; margin: 12px 0; }
+dialog ul { padding-left: 20px; max-height: 50vh; overflow: auto; overflow-wrap: anywhere; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; max-width: calc(100vw - 32px); }
+[hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .row { grid-template-columns: 88px 1fr; }
+  .row > .slot { grid-column: 1 / -1; border-left: 0; border-top: 1px dashed var(--line); }
+  .row:not(.head) > .slot::before { content: attr(data-printer); display: block; font-size: 12px; color: var(--soft); }
+  .head { position: static; }
+  .item, .two { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>STL &amp; G-code</h1>
+    <label class="switch"><input type="checkbox" role="switch" id="auto"> <span>Sort and upload automatically</span></label>
+    <button id="preview">Preview</button>
+    <button id="sort" class="main">Sort now</button>
+  </div>
+  <div><nav role="tablist" id="tabs"></nav></div>
+</header>
+<main>
+  <div id="notes"></div>
+  <section id="models"></section>
+  <section id="inbox" hidden></section>
+  <section id="activity" hidden></section>
+  <section id="settings" hidden></section>
+</main>
+<dialog id="view" aria-labelledby="view-name">
+  <h2 id="view-name"></h2><p id="view-size" class="soft"></p>
+  <canvas id="view-canvas" width="1280" height="960"></canvas>
+  <div class="acts"><button data-close>Close</button><span class="soft">Drag to turn, scroll to zoom</span></div>
+</dialog>
+<dialog id="moves" aria-labelledby="moves-title">
+  <h2 id="moves-title"></h2><p class="soft" id="moves-text"></p><ul id="moves-list"></ul>
+  <div class="acts"><button data-close>Close</button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+const TOKEN = "{{TOKEN}}";
+const $ = id => document.getElementById(id);
+// File names come from downloads, so everything is added as text, never as HTML.
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("on")) e[k] = v;
+    else if (k === "class") e.className = v;
+    else if (v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.filter(k => k !== null && k !== undefined));
+  return e;
+}
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text; $("toast").hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 5000);
+}
+async function act(name, data) {
+  const r = await fetch("/api/" + name, { method: "POST", headers: { "X-Token": TOKEN }, body: JSON.stringify(data || {}) });
+  const body = await r.json();
+  if (!r.ok) throw new Error(body.error);
+  return body;
+}
+async function busy(button, job) {
+  button.disabled = true;
+  try { await job(); } catch (e) { toast(e.message === "Failed to fetch" ? "The app has stopped. Start it again." : e.message); }
+  button.disabled = false;
+  await load();
+}
+
+// --- 3D -------------------------------------------------------------------
+function readSTL(buf) {
+  const view = new DataView(buf), n = buf.byteLength >= 84 ? view.getUint32(80, true) : 0;
+  let v;
+  if (n && buf.byteLength === 84 + 50 * n) {
+    v = new Float32Array(n * 9);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 9; j++) v[i * 9 + j] = view.getFloat32(96 + i * 50 + j * 4, true);
+  } else {
+    const nums = [];
+    for (const m of new TextDecoder().decode(buf).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) nums.push(+m[1], +m[2], +m[3]);
+    v = new Float32Array(nums.slice(0, nums.length - nums.length % 9));
+  }
+  if (!v.length || !v.every(Number.isFinite)) throw new Error("This STL can't be shown");
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  v.forEach((x, i) => { lo[i % 3] = Math.min(lo[i % 3], x); hi[i % 3] = Math.max(hi[i % 3], x); });
+  const size = hi.map((h, i) => h - lo[i]), r = Math.hypot(...size) / 2 || 1;
+  const pos = v.map((x, i) => (x - (lo[i % 3] + hi[i % 3]) / 2) / r), nor = new Float32Array(v.length);
+  for (let i = 0; i < pos.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = pos.subarray(i, i + 9);
+    const ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
+    const a = uy * wz - uz * wy, b = uz * wx - ux * wz, c = ux * wy - uy * wx, l = Math.hypot(a, b, c) || 1;
+    for (let j = 0; j < 9; j += 3) nor.set([a / l, b / l, c / l], i + j);
+  }
+  return { pos, nor, size };
+}
+class Scene {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, antialias: true });
+    if (!gl) throw new Error("This browser can't show 3D models");
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, `attribute vec3 p, n; uniform vec4 a; uniform vec2 z; varying vec3 m;
+      vec3 turn(vec3 v) { v = vec3(a.x * v.x - a.y * v.y, a.y * v.x + a.x * v.y, v.z);
+        return vec3(v.x, a.w * v.y + a.z * v.z, a.w * v.z - a.z * v.y); }
+      void main() { m = turn(n); vec3 q = turn(p); gl_Position = vec4(q.x * z.x, q.y * z.y, -q.z * .3, 1.); }`],
+      [gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 m; uniform vec3 c;
+      void main() { vec3 n = normalize(m); if (n.z < 0.) n = -n;
+        gl_FragColor = vec4(c * (.42 + .75 * max(0., dot(n, normalize(vec3(-.45, .75, .6))))), 1.); }`]]) {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+    }
+    gl.linkProgram(p); gl.useProgram(p); gl.enable(gl.DEPTH_TEST);
+    this.at = n => gl.getUniformLocation(p, n);
+    this.buffers = ["p", "n"].map(n => [gl.createBuffer(), gl.getAttribLocation(p, n)]);
+  }
+  set(mesh) {
+    this.count = mesh.pos.length / 3;
+    [mesh.pos, mesh.nor].forEach((data, i) => {
+      const gl = this.gl, [buf, loc] = this.buffers[i];
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+    });
+  }
+  draw(turn = 0.6, tilt = 0.5, zoom = 0.95) {
+    const gl = this.gl, { width: w, height: h } = this.canvas, s = Math.min(w, h) * zoom;
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniform4f(this.at("a"), Math.cos(turn), Math.sin(turn), Math.cos(tilt), Math.sin(tilt));
+    gl.uniform2f(this.at("z"), s / w, s / h);
+    gl.uniform3f(this.at("c"), ...getComputedStyle(document.documentElement).getPropertyValue("--shape").split(",").map(x => x / 255));
+    gl.drawArrays(gl.TRIANGLES, 0, this.count);
+  }
+}
+const fileURL = (kind, path) => `/api/${kind}?path=${encodeURIComponent(path)}`;
+async function mesh(path) {
+  const r = await fetch(fileURL("file", path));
+  if (!r.ok) throw new Error((await r.json()).error);
+  return readSTL(await r.arrayBuffer());
+}
+const pictures = new Map();
+let small, queue = Promise.resolve();
+function picture(path) { // one at a time, and only once per file
+  if (!pictures.has(path)) pictures.set(path, queue = queue.catch(() => {}).then(async () => {
+    const m = await mesh(path);
+    small = small || new Scene(Object.assign(document.createElement("canvas"), { width: 160, height: 160 }));
+    small.set(m); small.draw();
+    return small.canvas.toDataURL();
+  }));
+  return pictures.get(path);
+}
+const seen = new IntersectionObserver(entries => entries.forEach(e => {
+  if (!e.isIntersecting) return;
+  seen.unobserve(e.target);
+  picture(e.target.dataset.path).then(src => e.target.replaceChildren(el("img", { src, alt: "" })), () => {});
+}), { rootMargin: "200px" });
+let big;
+const pose = {};
+function redraw() { big.draw(pose.turn, pose.tilt, pose.zoom); }
+async function show(path, name) {
+  try {
+    const m = await mesh(path);
+    big = big || new Scene($("view-canvas"));
+    big.set(m); Object.assign(pose, { turn: 0.6, tilt: 0.5, zoom: 0.95 });
+    $("view-name").textContent = name;
+    $("view-size").textContent = m.size.map(s => s.toFixed(1)).join(" × ") + " mm (width × depth × height)";
+    $("view").showModal(); redraw();
+  } catch (e) { toast(e.message); }
+}
+$("view-canvas").onpointerdown = e => e.target.setPointerCapture(e.pointerId);
+$("view-canvas").onpointermove = e => {
+  if (!e.buttons) return;
+  pose.turn += e.movementX * 0.01; pose.tilt = Math.max(-1.57, Math.min(1.57, pose.tilt + e.movementY * 0.01)); redraw();
+};
+$("view-canvas").addEventListener("wheel", e => {
+  e.preventDefault(); pose.zoom = Math.max(0.3, Math.min(8, pose.zoom * Math.exp(-e.deltaY * 0.001))); redraw();
+}, { passive: false });
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+
+// --- Page -----------------------------------------------------------------
+let state, tab = "models", search = "";
+const drawn = {};
+const TABS = { models: "Models", inbox: "Inbox", activity: "Activity", settings: "Settings" };
+function openTab(name) { tab = name; tabs(); }
+function tabs() {
+  $("tabs").replaceChildren(...Object.entries(TABS).map(([id, name]) => el("button",
+    { role: "tab", id: "tab-" + id, "aria-selected": String(id === tab), "aria-controls": id, onclick: () => openTab(id) }, name,
+    id === "inbox" && state.inbox.length ? el("span", { class: "count" }, String(state.inbox.length)) : null)));
+  for (const id in TABS) $(id).hidden = id !== tab;
+}
+function notes() {
+  const n = [];
+  if (state.problem) n.push(el("div", { class: "note bad" }, el("span", {}, state.problem), el("button", { onclick: () => openTab("settings") }, "Open settings")));
+  if (state.first_run) n.push(el("div", { class: "note" },
+    el("span", {}, "Welcome! Check your folders and add your OctoPrints, then save. Nothing is moved until you say so."),
+    el("button", { onclick: () => openTab("settings") }, "Open settings")));
+  else if (!state.problem && !state.automatic && !state.models.length) n.push(el("div", { class: "note" },
+    el("span", {}, "Press Preview to see what would move from your pickup folders. If it looks right, press Sort now.")));
+  $("notes").replaceChildren(...n);
+}
+function gcode(g) {
+  const status = g.sent ? el("span", { class: "tag good" }, "✓ Sent to OctoPrint")
+    : el("span", { class: "tag " + (g.problem ? "err" : "wait") }, g.problem ? "Not sent: " + g.problem : "Waiting to upload");
+  const again = g.sent ? el("button", { class: "link tag", onclick: e => busy(e.target, () => act("resend", { path: g.path })) }, "Send again") : null;
+  return el("div", { class: "file" }, el("div", {}, g.name), el("div", { class: "acts" }, status, again));
+}
+function modelRow(m) {
+  const stl = m.files.find(f => /\.stl$/i.test(f.name));
+  const orca = Object.values(m.gcode).flat()[0];
+  let pic = null;
+  if (stl) {
+    pic = el("button", { "data-path": stl.path, "aria-label": "Show " + stl.name + " in 3D", onclick: () => show(stl.path, stl.name) });
+    seen.observe(pic);
+  } else {
+    pic = el("button", { disabled: true }, m.files.length ? m.files[0].name.split(".").pop().toUpperCase() : "No model");
+    if (orca) { const i = el("img", { src: fileURL("thumb", orca.path), alt: "" }); i.onload = () => pic.replaceChildren(i); }
+  }
+  return el("div", { class: "row" }, el("div", { class: "pic" }, pic),
+    el("div", {}, el("div", { class: "name" }, m.name), ...m.files.map(f => el("div", { class: "file soft" }, f.name))),
+    ...state.printers.map(p => el("div", { class: "slot", "data-printer": p.name },
+      ...(m.gcode[p.name] || []).map(gcode), (m.gcode[p.name] || []).length ? null : el("span", { class: "none" }, "Not sliced yet"))));
+}
+function models() {
+  const find = el("input", { type: "search", placeholder: "Find a model", "aria-label": "Find a model", value: search });
+  const rows = el("div");
+  const fill = () => {
+    const hits = state.models.filter(m => [m.name, ...m.files.map(f => f.name)].some(n => n.toLowerCase().includes(search.toLowerCase())));
+    rows.replaceChildren(...(hits.length ? hits.map(modelRow)
+      : [el("div", { class: "empty" }, search ? "No model has that name." : "Your sorted models will show up here.")]));
+    rows.style.borderTop = "1px solid var(--line)";
+  };
+  find.oninput = () => { search = find.value; fill(); };
+  const head = el("div", { class: "row head" }, el("div", { class: "find" }, find),
+    ...state.printers.map(p => el("div", { class: "slot" }, el("h2", {}, p.name),
+      el("div", { class: "state " + p.state }, el("span", { class: "dot" }), p.text + (p.waiting ? `, ${p.waiting} waiting` : "")))));
+  const table = el("div", { class: "table" }, head, rows);
+  table.style.setProperty("--printers", state.printers.length);
+  fill(); $("models").replaceChildren(table);
+}
+function select(options, value) {
+  const s = el("select", {}, ...options.map(([v, text]) => el("option", { value: v }, text)));
+  s.value = value; return s;
+}
+function inboxItem(f) {
+  const folders = state.models.map(m => [m.folder, m.folder.replace(/^Models\//, "")]);
+  const model = select([["", f.gcode ? "Choose a model" : "A new model"], ...folders], "");
+  const printer = f.gcode ? select([["", "Choose a printer"], ...state.printers.map(p => [p.name, p.name])], f.printer || "") : null;
+  if (f.printer) printer.disabled = true;
+  const go = el("button", { class: "main" }, "File it");
+  go.onclick = () => busy(go, async () => {
+    await act("assign", { path: f.path, folder: model.value, printer: printer && printer.value });
+    toast(f.name + " is filed");
+  });
+  return el("div", { class: "item" }, el("div", {}, el("div", { class: "name" }, f.name), el("div", { class: "file soft" }, f.reason[0].toUpperCase() + f.reason.slice(1))),
+    el("label", { class: "field" }, "Belongs with", model),
+    printer ? el("label", { class: "field" }, "Sliced for", printer) : el("span"), go);
+}
+function inbox() {
+  $("inbox").replaceChildren(state.inbox.length ? el("div", { class: "table" }, ...state.inbox.map(inboxItem))
+    : el("div", { class: "table empty" }, "Nothing needs your help. Files land here when it isn't clear where they go."));
+}
+function activity() {
+  $("activity").replaceChildren(state.log.length ? el("ol", { class: "table log" },
+    ...state.log.map(l => el("li", {}, el("time", {}, l.time), el("span", {}, l.text))))
+    : el("div", { class: "table empty" }, "Files that are moved or uploaded are listed here."));
+}
+function settings() {
+  const text = (label, value, props = {}) => {
+    const i = el("input", { value, autocomplete: "off", spellcheck: "false", ...props });
+    return [i, el("label", { class: "field" }, label, i)];
+  };
+  const [library, libraryField] = text("Library folder", state.library);
+  const [pickup, pickupField] = text("Take new files from (separate folders with ;)", state.pickup_folders.join("; "));
+  const printers = [], list = el("div", { style: "display:grid;gap:16px" });
+  const add = p => {
+    const [name, nameField] = text("Name", p.name);
+    const [url, urlField] = text("OctoPrint address", p.url, { placeholder: "http://octopi.local" });
+    const [key, keyField] = text("API key", "", { type: "password", autocomplete: "new-password", placeholder: p.has_key ? "Saved. Leave empty to keep it" : "From OctoPrint's settings" });
+    const [words, wordsField] = text("Words in the G-code that identify it (separate with ,)", p.identify.join(", "));
+    printers.push(() => ({ name: name.value.trim(), url: url.value, api_key: key.value, identify: words.value.split(",") }));
+    list.append(el("fieldset", {}, el("legend", {}, p.name || "New printer"), p.name ? null : nameField,
+      el("div", { class: "two" }, urlField, keyField), wordsField));
+  };
+  state.printers.forEach(add);
+  const saveButton = el("button", { class: "main" }, "Save settings");
+  const send = create => busy(saveButton, async () => {
+    const r = await act("settings", { library: library.value, pickup_folders: pickup.value.split(";"), printers: printers.map(p => p()), create_library: create });
+    if (r.missing_library) {
+      ask.replaceChildren(el("div", { class: "note" }, el("span", {}, `${r.missing_library} doesn't exist yet.`),
+        el("button", { type: "button", onclick: () => send(true) }, "Create it and save")));
+      return;
+    }
+    drawn.settings = null; toast("Settings saved");
+  });
+  const ask = el("div");
+  const form = el("form", { onsubmit: e => { e.preventDefault(); send(false); } },
+    el("fieldset", {}, el("legend", {}, "Folders"), libraryField, pickupField), list, ask,
+    el("div", { class: "acts" }, saveButton,
+      el("button", { type: "button", onclick: () => add({ name: "", url: "", identify: [] }) }, "Add a printer"),
+      el("span", { class: "soft" }, "Version " + state.version)));
+  $("settings").replaceChildren(form);
+}
+const PARTS = {
+  notes: [notes, s => [s.problem, s.first_run, s.automatic, !s.models.length]],
+  models: [models, s => [s.models, s.printers]],
+  inbox: [inbox, s => [s.inbox, s.models.map(m => m.folder), s.printers.map(p => p.name)]],
+  activity: [activity, s => s.log],
+  settings: [settings, s => [s.library, s.pickup_folders, s.printers.map(p => [p.name, p.url, p.has_key, p.identify])]],
+};
+async function load() {
+  try {
+    const r = await fetch("/api/state");
+    if (!r.ok) throw new Error((await r.json()).error);
+    state = await r.json();
+  } catch (e) {
+    $("notes").replaceChildren(el("div", { class: "note bad" }, el("span", {}, "The app has stopped. Start it again, then reload this page.")));
+    drawn.notes = null; return;
+  }
+  tabs();
+  // Only redraw what changed, so half-made choices and typing are kept.
+  for (const [name, [draw, part]] of Object.entries(PARTS)) {
+    const now = JSON.stringify(part(state));
+    const typing = document.activeElement && $(name).contains(document.activeElement) && document.activeElement.matches("input, select");
+    if (drawn[name] !== now && !typing) { drawn[name] = now; draw(); }
+  }
+  const usable = !state.first_run && !state.problem;
+  $("auto").checked = state.automatic;
+  $("auto").disabled = !usable; $("preview").disabled = !usable;
+  if (!sorting) $("sort").disabled = !usable;
+}
+let sorting = false;
+$("auto").onchange = e => busy(e.target, () => act("automatic", { on: e.target.checked }));
+$("sort").onclick = async e => { sorting = true; await busy(e.target, () => act("sort")); sorting = false; load(); };
+$("preview").onclick = e => busy(e.target, async () => {
+  const { moves } = await act("preview");
+  $("moves-title").textContent = moves.length ? `${moves.length} file${moves.length > 1 ? "s" : ""} would move` : "Nothing to move";
+  $("moves-text").textContent = moves.length ? "Nothing has been moved yet." : "There are no new models or G-code in your pickup folders.";
+  $("moves-list").replaceChildren(...moves.map(m => el("li", {}, m.replace(" -> ", " → "))));
+  $("moves").showModal();
+});
+(async () => { await load(); if (state && state.first_run) openTab("settings"); setInterval(load, 3000); })();
+</script>
+</body>
+</html>

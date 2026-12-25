@@ -21,6 +21,18 @@ def digest(path: Path) -> str:
     return h.hexdigest()
 
 
+_seen: dict = {}
+
+
+def cached_digest(path: Path) -> str:
+    """Like digest, but only reads a file again if its size or date changed."""
+    st = path.stat()
+    stamp = (st.st_size, st.st_mtime_ns)
+    if _seen.get(path, (None,))[0] != stamp:
+        _seen[path] = (stamp, digest(path))
+    return _seen[path][1]
+
+
 def usable(path: Path, types: set) -> bool:
     n = path.name
     return (
@@ -95,7 +107,7 @@ class Sorter:
     def _same(self, path, entries) -> bool:
         size = path.stat().st_size
         same_size = [now for _, now in entries if now != path and now.stat().st_size == size]
-        return bool(same_size) and digest(path) in {digest(p) for p in same_size}
+        return bool(same_size) and cached_digest(path) in {cached_digest(p) for p in same_size}
 
     def _file(self, path, dst, copy, entries=None):
         dst = free_path(dst, {d for d, _ in (entries or [])})
@@ -164,3 +176,23 @@ class Sorter:
             if folders:
                 return folders
         return []
+
+    def assign(self, path: Path, folder: Path | None, printer: str | None) -> Path:
+        """File an Inbox file where a person said it goes. No folder means a new model."""
+        if path.suffix.lower() in GCODE_TYPES:
+            if folder is None or printer not in self.printers:
+                raise ValueError("Choose a model and a printer")
+            clear = detect_printer(GcodeInfo(path), self.printers)
+            if clear and clear != printer:
+                raise ValueError(f"This G-code was sliced for the {clear}")
+            target = folder / printer / path.name
+        elif folder is None:
+            # Number the file too, so its G-code can be told apart from the other model's.
+            new = free_path(self.models_dir / (path.stem.rstrip(". ") or "Model"))
+            target = new / (new.name + path.suffix)
+        else:
+            target = folder / path.name
+        target = free_path(target)
+        self.log(f"{path.name} -> {target.relative_to(self.library)}")
+        transfer(path, target, copy=False)
+        return target

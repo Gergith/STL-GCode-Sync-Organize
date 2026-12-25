@@ -5,12 +5,15 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from stlsync import __version__, cli
+from stlsync import __version__, cli, config
 from stlsync.library import Sorter, digest
 from stlsync.octoprint import Uploader
+from stlsync.web import App, Server
 from stlsync.rules import GcodeInfo, detect_printer, model_names, stl_height
 
 ROOT = Path(__file__).parent.parent
@@ -18,7 +21,7 @@ QUIET = lambda *_: None
 
 
 def printers(url="", url2=""):
-    p = json.loads(json.dumps(cli.TEMPLATE["printers"]))
+    p = json.loads(json.dumps(config.TEMPLATE["printers"]))
     p["Vyper"].update(url=url, api_key="k" if url else "")
     p["Replicator 2"].update(url=url2, api_key="k" if url2 else "")
     return p
@@ -236,6 +239,87 @@ class Uploading(Case):
         self.assertEqual(self.upload(url)["Vyper"], "up to date")
 
 
+class Web(Case):
+    def setUp(self):
+        super().setUp()
+        self.cfg = self.dir / "s" / "config.json"
+        raw = {**config.TEMPLATE, "library": str(self.lib), "pickup_folders": [str(self.down)], "printers": printers()}
+        raw["printers"]["Vyper"].update(url="http://127.0.0.1:9", api_key="secret-key")
+        config.save(self.cfg, raw)
+        self.app = App(self.cfg)
+        self.server = Server(self.app, 0)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def call(self, path, data=None, **headers):
+        if data is not None:
+            headers.setdefault("X-Token", self.server.token)
+        req = urllib.request.Request(f"http://127.0.0.1:{self.server.server_port}{path}", headers=headers,
+                                     data=None if data is None else json.dumps(data).encode())
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(req, timeout=20) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, e.read()
+
+    def state(self):
+        return json.loads(self.call("/api/state")[1])
+
+    def test_preview_sort_and_assign(self):
+        self.put("cube.stl", stl())
+        self.put("odd_PLA_5m.gcode", orca())
+        self.assertEqual(len(json.loads(self.call("/api/preview", {})[1])["moves"]), 2)
+        self.assertEqual(self.tree(), [])
+        self.assertEqual(self.call("/api/sort", {})[0], 200)
+        item = self.state()["inbox"][0]
+        self.assertEqual(item["printer"], "Vyper")
+        wrong = {"path": item["path"], "folder": "Models/cube", "printer": "Replicator 2"}
+        self.assertEqual(self.call("/api/assign", wrong)[0], 400)
+        self.assertEqual(self.call("/api/assign", {**wrong, "printer": "Vyper"})[0], 200)
+        self.assertEqual(self.tree(), ["Models/cube/Vyper/odd_PLA_5m.gcode", "Models/cube/cube.stl"])
+        self.assertEqual(self.state()["models"][0]["gcode"]["Vyper"][0]["sent"], False)
+
+    def test_other_version_of_a_model_becomes_its_own_model(self):
+        self.put("Models/cube/cube.stl", stl(), self.lib)
+        self.put("Inbox/cube.stl", stl(5), self.lib)
+        self.assertEqual(self.call("/api/assign", {"path": "Inbox/cube.stl", "folder": ""})[0], 200)
+        self.assertEqual(self.tree(), ["Models/cube (2)/cube (2).stl", "Models/cube/cube.stl"])
+
+    def test_only_this_page_can_use_it(self):
+        self.assertEqual(self.call("/api/sort", {}, **{"X-Token": "x"})[0], 403)
+        self.assertEqual(self.call("/api/state", Host="evil.example")[0], 403)
+        self.assertEqual(self.call("/api/state", Host="evil.example:80")[0], 403)
+        self.assertEqual(self.call("/api/_save", {})[0], 404)
+
+    def test_files_outside_the_library_stay_private(self):
+        self.put("private.stl", stl())
+        self.put("Models/a/a.stl", stl(), self.lib)
+        self.assertEqual(self.call("/api/file?path=Models/a/a.stl")[0], 200)
+        for path in ("../down/private.stl", str(self.down / "private.stl"), "Models/../../down/private.stl"):
+            self.assertEqual(self.call("/api/file?path=" + path.replace("\\", "/"))[0], 404)
+        self.assertEqual(self.call("/api/assign", {"path": "../down/private.stl", "folder": ""})[0], 400)
+
+    def test_settings_keep_the_key_and_never_show_it(self):
+        self.assertNotIn(b"secret-key", self.call("/api/state")[1] + self.call("/")[1])
+        s = self.state()
+        new = {"library": str(self.dir / "new"), "pickup_folders": s["pickup_folders"], "printers": [
+            {"name": p["name"], "url": p["url"], "api_key": "", "identify": p["identify"]} for p in s["printers"]]}
+        self.assertIn(b"missing_library", self.call("/api/settings", new)[1])
+        self.assertFalse((self.dir / "new").exists())
+        self.assertIn(b"saved", self.call("/api/settings", {**new, "create_library": True})[1])
+        self.assertEqual(config.load(self.cfg)["printers"]["Vyper"]["api_key"], "secret-key")
+        self.assertEqual(self.call("/api/settings", {**new, "printers": new["printers"][:1]})[0], 400)
+
+    def test_first_run_moves_nothing(self):
+        app = App(self.dir / "none.json")
+        self.assertTrue(app.snapshot()["first_run"])
+        with self.assertRaises(ValueError):
+            app.sort({})
+
+
 class Project(Case):
     def test_init_and_run(self):
         cfg = self.dir / "s" / "config.json"
@@ -251,7 +335,7 @@ class Project(Case):
         self.assertEqual(cli.main(["--config", str(cfg), "run"]), 2)
 
     def test_docs_are_up_to_date(self):
-        for name in ("CHANGELOG.md", "docs/testing.md"):
+        for name in ("CHANGELOG.md", "docs/testing.md", "docs/images/version.txt"):
             self.assertIn(__version__, (ROOT / name).read_text(encoding="utf-8"), name)
 
 

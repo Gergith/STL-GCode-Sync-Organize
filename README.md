@@ -12,6 +12,10 @@ Which STL did this G-code come from? And which printer was it sliced for?
 
 This tool picks new files out of your Downloads folder, puts each G-code file next to its model, and uploads it to the OctoPrint of the printer it was sliced for. You keep using your own slicers, and you start every print yourself.
 
+![Models side by side with their G-code for each printer](docs/images/models.png)
+
+Your files stay in ordinary folders:
+
 ```
 3D Prints/
   Inbox/              anything it isn't sure about
@@ -24,44 +28,44 @@ This tool picks new files out of your Downloads folder, puts each G-code file ne
 
 - **Pairs files for you.** G-code goes in its model's folder, in a subfolder for its printer.
 - **Knows the printer.** It reads the notes your slicer leaves in the G-code, so you don't have to rename anything.
-- **Doesn't guess.** Unclear files wait in `Inbox`, with the reason shown. They are paired later if the model turns up.
+- **Shows it side by side.** See each model in 3D, with its G-code for every printer next to it.
+- **Doesn't guess.** Unclear files wait in the Inbox with the reason, and you choose where they go.
 - **Right files, right printer.** Each OctoPrint gets only its own printer's G-code, in its main folder.
 - **Nothing has to stay on.** If an OctoPrint is off, its files wait until it is back.
 - **Careful with your files.** It never deletes or overwrites a file, and it never starts a print.
 
-This is an early version that runs in a terminal. It has no window of its own yet and doesn't start with your computer.
+The app is a page in your browser, but it runs only on your own computer. This is an early version, so it doesn't start with your computer yet and has no icon of its own.
 
 ## Install
 
-You need Python 3.9 or newer. There is nothing else to install.
+You need [Python](https://www.python.org/downloads/) 3.9 or newer. There is nothing else to install.
 
 1. [Download the code](https://github.com/Gergith/STL-GCode-Sync-Organize/archive/refs/heads/main.zip) and unzip it.
 2. Open a terminal in the unzipped folder.
-3. Run `python3 -m stlsync init` on a Mac, or `py -m stlsync init` on Windows. This creates your settings file and shows where it is.
+3. Run `python3 -m stlsync` on a Mac, or `py -m stlsync` on Windows. The app opens in your browser.
 
-On Windows, use `py` wherever this page says `python3`.
+Keep the terminal window open while you use it.
 
 ## Set up
 
-1. Create a folder called `3D Prints` in your home folder.
-2. Open the settings file, `.stlsync/config.json` in your home folder, and fill in the options below.
-3. Run `python3 -m stlsync check` to test the folders and OctoPrint connections.
-4. Run `python3 -m stlsync run --dry-run` to see what would move, without moving anything.
-5. Run `python3 -m stlsync watch` and leave it open. It checks for new files every 30 seconds.
+1. The app opens on **Settings** the first time. Check the folders, add your OctoPrint addresses and API keys, and save.
+2. Press **Preview** to see what would move. Nothing is touched yet.
+3. If it looks right, press **Sort now**.
+4. Turn on **Sort and upload automatically** when you trust it.
 
 | Setting | What it is |
 | --- | --- |
-| `library` | The folder everything is sorted into |
-| `pickup_folders` | Folders to take new files from. Add the folder your slicer exports to, if it isn't Downloads |
-| `check_every_seconds` | How often `watch` looks for new files |
-| `printers` | One entry per printer. The name is also the subfolder name |
-| `identify` | Words that show G-code is for this printer |
-| `url` | The OctoPrint address, for example `http://octopi.local` |
-| `api_key` | A key from OctoPrint's settings, under Application Keys. Leave it empty to skip uploading |
+| Library folder | The folder everything is sorted into |
+| Take new files from | Folders to pick up from. Add the folder your slicer exports to, if it isn't Downloads |
+| OctoPrint address | For example `http://octopi.local` |
+| API key | A key from OctoPrint's settings, under Application Keys. Leave it empty to skip uploading |
+| Words that identify it | Words that show G-code is for this printer |
+
+![Choosing where an unclear file goes](docs/images/inbox.png)
 
 ### Bring in the files you already have
 
-`python3 -m stlsync import FOLDER` copies a folder of existing files into the library and leaves the originals alone. Add `--dry-run` to see the result first. G-code you import is uploaded too.
+In the terminal, `python3 -m stlsync import FOLDER` copies a folder of existing files into the library and leaves the originals alone. Add `--dry-run` to see the result first. G-code you import is uploaded too.
 
 ### Keep two computers in sync
 
@@ -73,20 +77,23 @@ Use [Syncthing](https://syncthing.net) to share the whole `3D Prints` folder bet
 Only 3D models (`.stl`, `.3mf`, `.obj`, `.step`) and G-code. Zip files are left alone, so unzip them first.
 
 **Why is my file in the Inbox?**
-`run` and `watch` show the reason. Rename the G-code to match its model, or move it into the right printer folder yourself.
+The Inbox shows the reason under each file. Choose the model and printer there, and press **File it**.
 
 **Can I rename or rearrange the model folders?**
 Yes. Models are found by file name anywhere under `Models`. Keep the G-code inside a folder named after its printer.
 
 **I deleted a file in OctoPrint. Will it come back?**
-No. Each file is only sent once.
+No. Each file is only sent once, unless you press **Send again**.
+
+**Can I use it without the browser?**
+Yes. `python3 -m stlsync --help` lists the commands. `watch` does the same work in the terminal. Use either the app or `watch`, not both at once.
 
 **Is my API key safe?**
-It is stored as plain text in your settings file, outside the library, so it isn't synced. Don't share that file.
+It is stored as plain text in your settings file, outside the library, so it isn't synced. The page never shows a saved key. Don't share that file.
 
 ## What has been tested
 
-Sorting and uploading were tested with made-up files on OctoPrint 1.11.8 and 2.0.3. MakerBot Desktop G-code hasn't been tried yet, so how it is recognised is a best guess. See the [testing chart](docs/testing.md).
+The app, sorting and uploading were tested with made-up files on OctoPrint 1.11.8 and 2.0.3. MakerBot Desktop G-code hasn't been tried yet, so how it is recognised is a best guess. See the [testing chart](docs/testing.md).
 
 ## More
 

@@ -7,7 +7,11 @@ Python 3.9+, standard library only. Run the tests with `python3 -m unittest`.
 | `stlsync/rules.py` | Reads G-code, detects the printer, compares names |
 | `stlsync/library.py` | Moves files into the library |
 | `stlsync/octoprint.py` | Uploads and keeps track of what was sent |
-| `stlsync/cli.py` | Settings and commands |
+| `stlsync/engine.py` | One round of sorting and uploading |
+| `stlsync/config.py` | Reads, checks and saves the settings |
+| `stlsync/web.py` | The app's web server |
+| `stlsync/page.html` | The page itself, with no outside libraries |
+| `stlsync/cli.py` | Commands |
 
 ## Detecting the printer
 
@@ -20,3 +24,17 @@ The G-code name must equal the model name, ignoring case, spaces, dashes and und
 ## Uploading
 
 A file is waiting if it has no marker in `.stlsync/uploaded/<printer>/`. Markers are empty files named after the SHA-1 of the G-code, so two computers can create the same one without a sync conflict. Before sending, the name, size and hash are compared with OctoPrint's list. OctoPrint 2.0.3 didn't report a hash in our test, so there only the name and size count. A different file with the same name is reported and never replaced.
+
+## The app
+
+It listens on `127.0.0.1` only. Requests for any other host name are refused, and every action needs a token that only the page has, so other websites can't use it. File names are always added as text, never as HTML. `Server` and `App` don't depend on the browser, so a desktop window can be put around the same page later.
+
+## Screenshots
+
+They come from demo data and two local OctoPrints:
+
+1. `python3 docs/screenshots/demo.py FOLDER URL1 KEY1 URL2 KEY2` makes a pretend home folder.
+2. Start the app with `HOME` set to that folder and `--no-browser`.
+3. `node docs/screenshots/take.js http://127.0.0.1:8737 VERSION "OctoPrint VERSIONS"` takes the pictures. It needs Playwright.
+
+A test fails if the changelog, testing chart or screenshots are behind the version.

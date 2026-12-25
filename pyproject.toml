@@ -16,6 +16,7 @@ stlsync = "stlsync.cli:main"
 
 [tool.setuptools]
 packages = ["stlsync"]
+package-data = { stlsync = ["page.html"] }
 
 [tool.setuptools.dynamic]
 version = { attr = "stlsync.__version__" }

@@ -1,63 +1,23 @@
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import sys
 import time
 from pathlib import Path
 
 from . import __version__
+from .config import DEFAULT_CONFIG, TEMPLATE, ConfigError, load, save
+from .engine import one_pass
 from .library import Sorter
-from .octoprint import Offline, OctoPrint, Refused, Uploader
-
-DEFAULT_CONFIG = Path.home() / ".stlsync" / "config.json"
-TEMPLATE = {
-    "library": "~/3D Prints",
-    "pickup_folders": ["~/Downloads"],
-    "check_every_seconds": 30,
-    "printers": {
-        "Vyper": {"identify": ["anycubic vyper"], "url": "", "api_key": ""},
-        "Replicator 2": {"identify": ["replicator 2", "makerbot"], "url": "", "api_key": ""},
-    },
-}
-
-
-class ConfigError(Exception):
-    pass
-
-
-def load(path: Path) -> dict:
-    try:
-        cfg = json.loads(path.read_text(encoding="utf-8"))
-        cfg["library"] = Path(cfg["library"]).expanduser()
-        cfg["pickup_folders"] = [Path(p).expanduser() for p in cfg["pickup_folders"]]
-        for name, p in cfg["printers"].items():
-            if not name or name != name.strip(". ") or any(c in name for c in '/\\:*?"<>|'):
-                raise ConfigError(f'"{name}" can\'t be used as a printer name, because it is also a folder name')
-            if not isinstance(p["identify"], list) or not all(isinstance(w, str) and w.strip() for w in p["identify"]):
-                raise ConfigError(f'"identify" for {name} must be a list of words')
-    except FileNotFoundError:
-        raise ConfigError(f"No settings yet. Run: stlsync init   (looked for {path})")
-    except KeyError as e:
-        raise ConfigError(f"{path} is missing {e}")
-    except (ValueError, TypeError, AttributeError) as e:
-        raise ConfigError(f"{path} can't be read: {e}")
-    for folder in cfg["pickup_folders"]:
-        a, b = folder.resolve(), cfg["library"].resolve()
-        if a == b or b in a.parents:
-            raise ConfigError(f"Pickup folder {folder} must not be inside the library")
-    return cfg
+from .octoprint import Offline, OctoPrint, Refused
+from .web import PORT, serve
 
 
 def init(path: Path) -> int:
     if path.exists():
         print(f"Settings already exist: {path}")
         return 1
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # it will hold API keys
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(TEMPLATE, f, indent=2)
+    save(path, TEMPLATE)
     print(f"Created {path}\nAdd each OctoPrint's address and API key, then run: stlsync check")
     return 0
 
@@ -83,15 +43,6 @@ def check(cfg) -> int:
     return 0 if ok else 1
 
 
-def one_pass(cfg, dry_run=False, log=print):
-    sorter = Sorter(cfg["library"], cfg["printers"], dry_run, log)
-    for folder in [sorter.inbox, *cfg["pickup_folders"]]:
-        if folder.is_dir():
-            sorter.sort_folder(folder)
-    status = {} if dry_run else Uploader(cfg["library"], cfg["printers"], log).run()
-    return sorter.waiting, status
-
-
 def report(waiting, status, log=print):
     for name, reason in waiting.items():
         log(f"Inbox: {name}: {reason}")
@@ -108,7 +59,7 @@ def watch(cfg) -> int:
     try:
         while True:
             try:
-                result = one_pass(cfg, log=log)
+                result = one_pass(cfg, log=log)[:2]
                 if result != last:
                     report(*result, log=log)
                     last = result
@@ -123,7 +74,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="stlsync", description="Organize, pair and sync STL and G-code files.")
     ap.add_argument("--version", action="version", version=__version__)
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="settings file to use")
-    sub = ap.add_subparsers(dest="command", required=True)
+    sub = ap.add_subparsers(dest="command")
+    app = sub.add_parser("app", help="open the app in your browser (this is the default)")
+    app.add_argument("--port", type=int, default=PORT)
+    app.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     sub.add_parser("init", help="create the settings file")
     sub.add_parser("check", help="check the folders and OctoPrint connections")
     run = sub.add_parser("run", help="sort and upload once")
@@ -134,6 +88,8 @@ def main(argv=None) -> int:
     imp.add_argument("--dry-run", action="store_true", help="only show what would be copied")
     args = ap.parse_args(argv)
     try:
+        if args.command in (None, "app"):
+            return serve(args.config, getattr(args, "port", PORT), not getattr(args, "no_browser", False))
         if args.command == "init":
             return init(args.config)
         cfg = load(args.config)
@@ -152,7 +108,7 @@ def main(argv=None) -> int:
             sorter.sort_folder(src, copy=True, recursive=True)
             report(sorter.waiting, {})
             return 0
-        report(*one_pass(cfg, args.dry_run))
+        report(*one_pass(cfg, args.dry_run)[:2])
         return 0
     except ConfigError as e:
         print(e, file=sys.stderr)

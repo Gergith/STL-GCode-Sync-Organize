@@ -1,5 +1,13 @@
 # What's new
 
+## 0.2.0
+
+- An app that opens in your browser and runs only on your computer
+- Each model with its G-code for every printer side by side, and 3D previews of STLs
+- Choose the model and printer for files in the Inbox
+- Preview what would move before anything does
+- Change settings without editing a file
+
 ## 0.1.0
 
 First version.
