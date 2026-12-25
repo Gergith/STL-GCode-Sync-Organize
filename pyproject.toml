@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stl-gcode-sync-organize"
+description = "Organize, pair and sync STL and G-code files across Mac, PC and OctoPrint."
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "Gergith", email = "8602344+Gergith@users.noreply.github.com" }]
+license = { text = "AGPL-3.0-or-later" }
+dynamic = ["version"]
+
+[project.scripts]
+stlsync = "stlsync.cli:main"
+
+[tool.setuptools]
+packages = ["stlsync"]
+
+[tool.setuptools.dynamic]
+version = { attr = "stlsync.__version__" }

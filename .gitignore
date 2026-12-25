@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/
+.DS_Store
+
+# Personal settings and print files never belong here
+config.json
+*.stl
+*.STL
+*.3mf
+*.gcode
+*.gco
+*.x3g
