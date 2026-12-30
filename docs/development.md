@@ -38,3 +38,7 @@ They come from demo data and two local OctoPrints:
 3. `node docs/screenshots/take.js http://127.0.0.1:8737 VERSION "OctoPrint VERSIONS"` takes the pictures. It needs Playwright.
 
 A test fails if the changelog, testing chart or screenshots are behind the version.
+
+## Releases
+
+Add the new version at the top of `CHANGELOG.md` and push it to `main`. `.github/workflows/release.yml` then publishes a release with that part of the changelog as its notes.
